@@ -1,117 +1,268 @@
-import React, { useState, useMemo } from 'react';
-import { Order, OrderStatus } from './types/order';
-import { useRealTimeOrders } from './hooks/useRealTimeOrders';
-import { calculateOrderStats } from './utils/orderUtils';
-import { Dashboard } from './components/Dashboard';
-import { OrderFilters } from './components/OrderFilters';
-import { OrderCard } from './components/OrderCard';
-import { OrderDetails } from './components/OrderDetails';
-import { NewOrderForm } from './components/NewOrderForm';
-import { ShoppingCart, Plus, Bell, Settings, Activity } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { ScreenRecording, WorkflowPattern, AutomationTask, AssistantSettings, AssistantStats } from './types/assistant';
+import { ScreenRecorderService } from './services/screenRecorder';
+import { AudioProcessorService } from './services/audioProcessor';
+import { WorkflowDetectorService } from './services/workflowDetector';
+import { AutomationEngineService } from './services/automationEngine';
+import { AssistantDashboard } from './components/AssistantDashboard';
+import { RecordingControls } from './components/RecordingControls';
+import { WorkflowList } from './components/WorkflowList';
+import { AutomationMonitor } from './components/AutomationMonitor';
+import { SettingsPanel } from './components/SettingsPanel';
+import { Eye, Mic, Brain, Play, Settings, Activity, Shield } from 'lucide-react';
 
 function App() {
-  const { orders, loading, updateOrderStatus, addOrder } = useRealTimeOrders();
-  const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<OrderStatus | 'all'>('all');
-  const [priorityFilter, setPriorityFilter] = useState<'all' | 'high' | 'medium' | 'low'>('all');
-  const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week' | 'month'>('all');
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-  const [showNewOrderForm, setShowNewOrderForm] = useState(false);
+  // Core services
+  const [screenRecorder] = useState(() => new ScreenRecorderService());
+  const [audioProcessor] = useState(() => new AudioProcessorService());
+  const [workflowDetector] = useState(() => new WorkflowDetectorService());
+  const [automationEngine] = useState(() => new AutomationEngineService());
 
-  const filteredOrders = useMemo(() => {
-    return orders.filter(order => {
-      // Search filter
-      const matchesSearch = 
-        order.orderNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        order.customer.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        order.customer.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        order.items.some(item => item.name.toLowerCase().includes(searchTerm.toLowerCase()));
-      
-      // Status filter
-      const matchesStatus = statusFilter === 'all' || order.status === statusFilter;
-      
-      // Priority filter
-      const matchesPriority = priorityFilter === 'all' || order.priority === priorityFilter;
-      
-      // Date filter
-      let matchesDate = true;
-      if (dateFilter !== 'all') {
-        const orderDate = new Date(order.createdAt);
-        const now = new Date();
+  // State management
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordings, setRecordings] = useState<ScreenRecording[]>([]);
+  const [workflows, setWorkflows] = useState<WorkflowPattern[]>([]);
+  const [runningTasks, setRunningTasks] = useState<AutomationTask[]>([]);
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'recordings' | 'workflows' | 'automations' | 'settings'>('dashboard');
+  const [currentTranscript, setCurrentTranscript] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  // Settings
+  const [settings, setSettings] = useState<AssistantSettings>({
+    recordingEnabled: true,
+    audioEnabled: true,
+    screenshotInterval: 2000,
+    maxStorageSize: 1000, // 1GB
+    autoDeleteAfter: 30, // 30 days
+    privacyMode: true,
+    autoLearnPatterns: true,
+    confirmBeforeAutomation: true
+  });
+
+  // Initialize the application
+  useEffect(() => {
+    const initializeApp = async () => {
+      try {
+        // Load existing data from IndexedDB
+        await loadStoredData();
         
-        switch (dateFilter) {
-          case 'today':
-            matchesDate = orderDate.toDateString() === now.toDateString();
-            break;
-          case 'week':
-            const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-            matchesDate = orderDate >= weekAgo;
-            break;
-          case 'month':
-            const monthAgo = new Date(now.getFullYear(), now.getMonth() - 1, now.getDate());
-            matchesDate = orderDate >= monthAgo;
-            break;
+        // Start periodic workflow analysis
+        if (settings.autoLearnPatterns) {
+          startWorkflowAnalysis();
+        }
+        
+        setLoading(false);
+      } catch (error) {
+        console.error('Failed to initialize app:', error);
+        setLoading(false);
+      }
+    };
+
+    initializeApp();
+  }, []);
+
+  // Statistics
+  const stats: AssistantStats = useMemo(() => ({
+    totalRecordings: recordings.length,
+    totalWorkflows: workflows.length,
+    totalAutomations: runningTasks.length,
+    storageUsed: calculateStorageUsage(),
+    lastActivity: Math.max(...recordings.map(r => r.timestamp), 0),
+    uptime: Date.now() - (recordings[0]?.timestamp || Date.now())
+  }), [recordings, workflows, runningTasks]);
+
+  const loadStoredData = async () => {
+    try {
+      // Load recordings, workflows, and tasks from IndexedDB
+      // This would be implemented with proper IndexedDB queries
+      console.log('Loading stored data...');
+    } catch (error) {
+      console.error('Failed to load stored data:', error);
+    }
+  };
+
+  const startWorkflowAnalysis = () => {
+    // Periodically analyze recordings for patterns
+    setInterval(async () => {
+      if (recordings.length > 0) {
+        try {
+          const patterns = await workflowDetector.analyzeRecordings(recordings);
+          setWorkflows(prev => [...prev, ...patterns.filter(p => !prev.find(existing => existing.id === p.id))]);
+        } catch (error) {
+          console.error('Workflow analysis failed:', error);
+        }
+      }
+    }, 60000); // Analyze every minute
+  };
+
+  const calculateStorageUsage = (): number => {
+    // Calculate approximate storage usage in MB
+    return recordings.reduce((total, recording) => {
+      return total + (recording.videoBlob?.size || 0) / (1024 * 1024);
+    }, 0);
+  };
+
+  // Recording controls
+  const handleStartRecording = async () => {
+    try {
+      setIsRecording(true);
+      const recordingId = await screenRecorder.startRecording();
+      
+      if (settings.audioEnabled) {
+        await audioProcessor.startRecording((transcript) => {
+          setCurrentTranscript(transcript);
+        });
+      }
+      
+      console.log('Recording started:', recordingId);
+    } catch (error) {
+      console.error('Failed to start recording:', error);
+      setIsRecording(false);
+      alert('Failed to start recording. Please check permissions.');
+    }
+  };
+
+  const handleStopRecording = async () => {
+    try {
+      const recording = await screenRecorder.stopRecording();
+      
+      if (settings.audioEnabled) {
+        const audioBlob = await audioProcessor.stopRecording();
+        if (recording && audioBlob) {
+          // Add audio transcript to recording
+          recording.audioTranscript = await audioProcessor.transcribeAudio(audioBlob);
         }
       }
       
-      return matchesSearch && matchesStatus && matchesPriority && matchesDate;
-    });
-  }, [orders, searchTerm, statusFilter, priorityFilter, dateFilter]);
+      if (recording) {
+        setRecordings(prev => [...prev, recording]);
+        
+        // Trigger workflow analysis if enabled
+        if (settings.autoLearnPatterns) {
+          setTimeout(async () => {
+            const patterns = await workflowDetector.analyzeRecordings([recording]);
+            setWorkflows(prev => [...prev, ...patterns]);
+          }, 2000);
+        }
+      }
+      
+      setIsRecording(false);
+      setCurrentTranscript('');
+    } catch (error) {
+      console.error('Failed to stop recording:', error);
+      setIsRecording(false);
+    }
+  };
 
-  const stats = useMemo(() => calculateOrderStats(orders), [orders]);
+  // Automation controls
+  const handleExecuteWorkflow = async (workflow: WorkflowPattern) => {
+    if (settings.confirmBeforeAutomation) {
+      const confirmed = window.confirm(`Execute workflow: ${workflow.name}?`);
+      if (!confirmed) return;
+    }
 
-  const handleNewOrder = (orderData: Omit<Order, 'id' | 'orderNumber' | 'createdAt' | 'updatedAt'>) => {
-    addOrder(orderData);
-    setShowNewOrderForm(false);
+    try {
+      const task = await automationEngine.executeWorkflow(workflow, (updatedTask) => {
+        setRunningTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
+      });
+      
+      setRunningTasks(prev => [...prev, task]);
+    } catch (error) {
+      console.error('Failed to execute workflow:', error);
+      alert('Failed to execute workflow: ' + error);
+    }
   };
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <div className="min-h-screen bg-gray-900 flex items-center justify-center">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading order management system...</p>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto mb-4"></div>
+          <p className="text-gray-300">Initializing AGI Assistant...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-900 text-white">
       {/* Header */}
-      <header className="bg-white shadow-sm border-b border-gray-200">
+      <header className="bg-gray-800 shadow-lg border-b border-gray-700">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center">
-              <ShoppingCart className="h-8 w-8 text-blue-600 mr-3" />
+              <Brain className="h-8 w-8 text-blue-400 mr-3" />
               <div>
-                <h1 className="text-2xl font-bold text-gray-900">OrderFlow Pro</h1>
-                <p className="text-xs text-gray-500">Advanced Order Management System</p>
+                <h1 className="text-2xl font-bold text-white">AGI Assistant</h1>
+                <p className="text-xs text-gray-400">AI-Powered Desktop Automation</p>
               </div>
-              <div className="ml-4 flex items-center gap-2">
-                <div className="px-2 py-1 bg-green-100 text-green-800 text-xs font-medium rounded-full flex items-center">
+              <div className="ml-6 flex items-center gap-2">
+                <div className={`px-2 py-1 text-xs font-medium rounded-full flex items-center ${
+                  isRecording 
+                    ? 'bg-red-100 text-red-800' 
+                    : 'bg-green-100 text-green-800'
+                }`}>
                   <Activity size={12} className="mr-1" />
-                  Live
+                  {isRecording ? 'Recording' : 'Ready'}
                 </div>
                 <div className="px-2 py-1 bg-blue-100 text-blue-800 text-xs font-medium rounded-full">
-                  {orders.length} Orders
+                  {workflows.length} Workflows
+                </div>
+                <div className="px-2 py-1 bg-purple-100 text-purple-800 text-xs font-medium rounded-full">
+                  {runningTasks.filter(t => t.status === 'running').length} Active
                 </div>
               </div>
             </div>
-            <div className="flex items-center space-x-4">
-              <button className="text-gray-500 hover:text-gray-700 transition-colors duration-200 relative">
-                <Bell size={20} />
-                <span className="absolute -top-1 -right-1 h-3 w-3 bg-red-500 rounded-full"></span>
-              </button>
-              <button className="text-gray-500 hover:text-gray-700 transition-colors duration-200">
-                <Settings size={20} />
-              </button>
+            
+            {/* Navigation */}
+            <div className="flex items-center space-x-1">
+              {[
+                { id: 'dashboard', label: 'Dashboard', icon: Activity },
+                { id: 'recordings', label: 'Recordings', icon: Eye },
+                { id: 'workflows', label: 'Workflows', icon: Brain },
+                { id: 'automations', label: 'Automations', icon: Play },
+                { id: 'settings', label: 'Settings', icon: Settings }
+              ].map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  onClick={() => setActiveTab(id as any)}
+                  className={`px-3 py-2 text-sm font-medium rounded-lg transition-colors duration-200 flex items-center ${
+                    activeTab === id
+                      ? 'bg-blue-600 text-white'
+                      : 'text-gray-300 hover:text-white hover:bg-gray-700'
+                  }`}
+                >
+                  <Icon size={16} className="mr-2" />
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {/* Recording Controls */}
+            <div className="flex items-center space-x-3">
+              <div className="flex items-center space-x-2">
+                <Shield className="h-4 w-4 text-green-400" />
+                <span className="text-xs text-gray-400">Local Only</span>
+              </div>
               <button
-                onClick={() => setShowNewOrderForm(true)}
-                className="inline-flex items-center px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors duration-200 shadow-sm"
+                onClick={isRecording ? handleStopRecording : handleStartRecording}
+                className={`inline-flex items-center px-4 py-2 text-sm font-medium rounded-lg transition-colors duration-200 shadow-sm ${
+                  isRecording
+                    ? 'bg-red-600 text-white hover:bg-red-700'
+                    : 'bg-blue-600 text-white hover:bg-blue-700'
+                }`}
               >
-                <Plus size={16} className="mr-2" />
-                New Order
+                {isRecording ? (
+                  <>
+                    <div className="w-2 h-2 bg-white rounded-full mr-2 animate-pulse"></div>
+                    Stop Recording
+                  </>
+                ) : (
+                  <>
+                    <Eye size={16} className="mr-2" />
+                    Start Recording
+                  </>
+                )}
               </button>
             </div>
           </div>
@@ -119,88 +270,76 @@ function App() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Dashboard */}
-        <Dashboard stats={stats} />
-        
-        {/* Filters */}
-        <OrderFilters
-          searchTerm={searchTerm}
-          statusFilter={statusFilter}
-          priorityFilter={priorityFilter}
-          dateFilter={dateFilter}
-          onSearchChange={setSearchTerm}
-          onStatusFilterChange={setStatusFilter}
-          onPriorityFilterChange={setPriorityFilter}
-          onDateFilterChange={setDateFilter}
-        />
-
-        {/* Orders List */}
-        <div className="mb-6">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-xl font-semibold text-gray-900">
-              Orders ({filteredOrders.length})
-            </h2>
-            {(searchTerm || statusFilter !== 'all' || priorityFilter !== 'all' || dateFilter !== 'all') && (
-              <button
-                onClick={() => {
-                  setSearchTerm('');
-                  setStatusFilter('all');
-                  setPriorityFilter('all');
-                  setDateFilter('all');
-                }}
-                className="text-sm text-blue-600 hover:text-blue-700 font-medium"
-              >
-                Clear Filters
-              </button>
-            )}
+        {/* Live Transcript */}
+        {isRecording && currentTranscript && (
+          <div className="mb-6 bg-gray-800 rounded-lg p-4 border border-gray-700">
+            <div className="flex items-center mb-2">
+              <Mic className="h-4 w-4 text-blue-400 mr-2" />
+              <span className="text-sm font-medium text-gray-300">Live Transcript</span>
+            </div>
+            <p className="text-gray-100">{currentTranscript}</p>
           </div>
-          
-          {filteredOrders.length === 0 ? (
-            <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-12 text-center">
-              <ShoppingCart size={48} className="mx-auto text-gray-300 mb-4" />
-              <h3 className="text-lg font-medium text-gray-900 mb-2">No orders found</h3>
-              <p className="text-gray-500 mb-6">
-                {searchTerm || statusFilter !== 'all' || priorityFilter !== 'all' || dateFilter !== 'all'
-                  ? 'Try adjusting your search or filter criteria.'
-                  : 'Get started by creating your first order.'}
-              </p>
-              <button
-                onClick={() => setShowNewOrderForm(true)}
-                className="inline-flex items-center px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors duration-200"
-              >
-                <Plus size={16} className="mr-2" />
-                Create Order
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-              {filteredOrders.map((order) => (
-                <OrderCard
-                  key={order.id}
-                  order={order}
-                  onUpdateStatus={updateOrderStatus}
-                  onViewDetails={setSelectedOrder}
-                />
-              ))}
-            </div>
-          )}
-        </div>
+        )}
+
+        {/* Main Content */}
+        {activeTab === 'dashboard' && (
+          <AssistantDashboard 
+            stats={stats}
+            recordings={recordings}
+            workflows={workflows}
+            runningTasks={runningTasks}
+            isRecording={isRecording}
+          />
+        )}
+
+        {activeTab === 'recordings' && (
+          <RecordingControls
+            recordings={recordings}
+            isRecording={isRecording}
+            onStartRecording={handleStartRecording}
+            onStopRecording={handleStopRecording}
+            onAnalyzeRecording={async (recording) => {
+              const patterns = await workflowDetector.analyzeRecordings([recording]);
+              setWorkflows(prev => [...prev, ...patterns]);
+            }}
+          />
+        )}
+
+        {activeTab === 'workflows' && (
+          <WorkflowList
+            workflows={workflows}
+            onExecuteWorkflow={handleExecuteWorkflow}
+            onDeleteWorkflow={(workflowId) => {
+              setWorkflows(prev => prev.filter(w => w.id !== workflowId));
+            }}
+          />
+        )}
+
+        {activeTab === 'automations' && (
+          <AutomationMonitor
+            tasks={runningTasks}
+            onPauseTask={(taskId) => automationEngine.pauseTask(taskId)}
+            onResumeTask={(taskId) => automationEngine.resumeTask(taskId)}
+            onCancelTask={(taskId) => {
+              automationEngine.cancelTask(taskId);
+              setRunningTasks(prev => prev.filter(t => t.id !== taskId));
+            }}
+          />
+        )}
+
+        {activeTab === 'settings' && (
+          <SettingsPanel
+            settings={settings}
+            onUpdateSettings={setSettings}
+            stats={stats}
+            onClearData={() => {
+              setRecordings([]);
+              setWorkflows([]);
+              setRunningTasks([]);
+            }}
+          />
+        )}
       </main>
-
-      {/* Modals */}
-      {selectedOrder && (
-        <OrderDetails
-          order={selectedOrder}
-          onClose={() => setSelectedOrder(null)}
-        />
-      )}
-
-      {showNewOrderForm && (
-        <NewOrderForm
-          onSubmit={handleNewOrder}
-          onClose={() => setShowNewOrderForm(false)}
-        />
-      )}
     </div>
   );
 }
