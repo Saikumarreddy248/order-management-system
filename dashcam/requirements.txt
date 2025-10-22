@@ -1,0 +1,12 @@
+typer[all]==0.12.5
+pydantic==2.9.2
+mss==9.0.1
+Pillow==10.4.0
+numpy==2.1.2
+sounddevice==0.4.7
+soundfile==0.12.1
+pynput==1.7.7
+pyautogui==0.9.54
+opencv-python==4.10.0.84
+psutil==6.0.0
+platformdirs==4.3.6
