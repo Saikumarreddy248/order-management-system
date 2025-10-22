@@ -1,8 +1,0 @@
-{
-  "name": "hello_click",
-  "steps": [
-    {"op": "click", "x": 100, "y": 100},
-    {"op": "type", "text": "hello"},
-    {"op": "wait", "seconds": 0.5}
-  ]
-}
