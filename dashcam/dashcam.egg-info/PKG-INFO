@@ -1,0 +1,6 @@
+Metadata-Version: 2.4
+Name: dashcam
+Version: 0.1.0
+Summary: Local AI dashcam MVP: observe, understand, automate
+Author: AGI Assistant
+Requires-Python: >=3.10
