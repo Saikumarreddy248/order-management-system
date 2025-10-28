@@ -1,0 +1,10 @@
+name: example_open_and_type
+steps:
+  - action: press
+    keys: ["ctrl", "l"]
+  - action: type
+    text: "https://example.com"
+  - action: press
+    keys: ["enter"]
+  - action: wait
+    seconds: 2
